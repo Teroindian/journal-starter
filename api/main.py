@@ -1,4 +1,5 @@
 import logging
+import os
 
 from fastapi import FastAPI
 
@@ -26,3 +27,17 @@ app = FastAPI(
     description="A simple journal API for tracking daily work, struggles, and intentions",
 )
 app.include_router(journal_router)
+@app.get("/health")
+async def health() -> dict[str, str]:
+    """Liveness/readiness probe target. Does not touch the database."""
+    return {"status": "ok"}
+
+
+@app.get("/version")
+async def version() -> dict[str, str]:
+    """Report the commit this image was built from.
+
+    GIT_SHA is baked into the image at build time (Dockerfile ARG), so an old
+    Pod still reports its own old commit instead of the latest one on GitHub.
+    """
+    return {"commit": os.environ.get("GIT_SHA", "unknown")}

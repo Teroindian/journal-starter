@@ -11,6 +11,13 @@ dependencies = [
     "pydantic>=2",
     "pydantic-settings",
     "openai",
+    "opentelemetry-api>=1.46.1",
+    "opentelemetry-sdk>=1.46.1",
+    "opentelemetry-distro>=0.67b1",
+    "opentelemetry-exporter-otlp-proto-grpc>=1.46.1",
+    "opentelemetry-instrumentation-fastapi>=0.67b1",
+    "opentelemetry-instrumentation-logging>=0.67b1",
+    "opentelemetry-instrumentation-asyncpg>=0.67b1",
 ]
 
 [project.optional-dependencies]
