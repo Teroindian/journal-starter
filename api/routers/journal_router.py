@@ -1,6 +1,8 @@
+import logging
 from collections.abc import AsyncGenerator
 
 from fastapi import APIRouter, Depends, HTTPException
+from opentelemetry import metrics, trace
 
 from api.config import Settings, get_settings
 from api.models.entry import AnalysisResponse, Entry, EntryCreate, EntryUpdate
@@ -9,6 +11,17 @@ from api.services.entry_service import EntryService
 from api.services.llm_service import analyze_journal_entry
 
 router = APIRouter()
+
+# Telemetry handles. With no OpenTelemetry SDK configured (tests, plain uvicorn)
+# these are no-ops, so they never break the app.
+logger = logging.getLogger(__name__)
+tracer = trace.get_tracer(__name__)
+meter = metrics.get_meter(__name__)
+entries_created = meter.create_counter(
+    "journal.entries.created",
+    unit="{entry}",
+    description="Journal entries created successfully",
+)
 
 
 async def get_entry_service(
@@ -30,6 +43,7 @@ async def create_entry(
 
     # Store the entry in the database
     created_entry = await entry_service.create_entry(entry.model_dump())
+    entries_created.add(1)  # counts successful creates only; no journal text in telemetry
 
     # Return success response (FastAPI handles datetime serialization automatically)
     return {"detail": "Entry created successfully", "entry": created_entry}
@@ -76,11 +90,15 @@ async def get_entry(entry_id: str, entry_service: EntryService = Depends(get_ent
     # ---------------------------------------------------------------
 
     # Step 1 — delegate to the service layer. Returns dict | None.
-    entry = await entry_service.get_entry(entry_id)
+    # Custom span: shows how much of the request is spent in the DB lookup.
+    with tracer.start_as_current_span("journal.entry.lookup") as span:
+        entry = await entry_service.get_entry(entry_id)
+        span.set_attribute("journal.entry.found", entry is not None)
 
     # Step 2 — the DB signals "no row" with None. HTTP signals it with 404.
     # This router is the only layer that knows how to speak HTTP.
     if entry is None:
+        logger.info("Entry not found")
         raise HTTPException(status_code=404, detail="Entry not found")
 
     # Step 3 — return bare, NOT wrapped. Tests assert entry["id"], not

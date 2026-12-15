@@ -15,5 +15,11 @@ ENV GIT_SHA=$GIT_SHA
 RUN useradd --system --no-create-home app
 USER app
 ENV PATH="/app/.venv/bin:$PATH"
+# OpenTelemetry is wired in, but exporters stay off until runtime settings
+# (docker run -e / Kubernetes env) switch them on and say where to send data.
+ENV OTEL_SERVICE_NAME=journal-api \
+    OTEL_TRACES_EXPORTER=none \
+    OTEL_METRICS_EXPORTER=none \
+    OTEL_LOGS_EXPORTER=none
 EXPOSE 8000
-CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["opentelemetry-instrument", "uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]
