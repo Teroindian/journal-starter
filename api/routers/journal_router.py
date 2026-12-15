@@ -3,6 +3,7 @@ from collections.abc import AsyncGenerator
 
 from fastapi import APIRouter, Depends, HTTPException
 from opentelemetry import metrics, trace
+
 from api.config import Settings, get_settings
 from api.models.entry import AnalysisResponse, Entry, EntryCreate, EntryUpdate
 from api.repositories.postgres_repository import PostgresDB
@@ -21,6 +22,7 @@ entries_created = meter.create_counter(
     unit="{entry}",
     description="Journal entries created successfully",
 )
+
 
 async def get_entry_service(
     settings: Settings = Depends(get_settings),
@@ -88,7 +90,7 @@ async def get_entry(entry_id: str, entry_service: EntryService = Depends(get_ent
     # ---------------------------------------------------------------
 
     # Step 1 — delegate to the service layer. Returns dict | None.
-        # Custom span: shows how much of the request is spent in the DB lookup.
+    # Custom span: shows how much of the request is spent in the DB lookup.
     with tracer.start_as_current_span("journal.entry.lookup") as span:
         entry = await entry_service.get_entry(entry_id)
         span.set_attribute("journal.entry.found", entry is not None)

@@ -27,6 +27,8 @@ app = FastAPI(
     description="A simple journal API for tracking daily work, struggles, and intentions",
 )
 app.include_router(journal_router)
+
+
 @app.get("/health")
 async def health() -> dict[str, str]:
     """Liveness/readiness probe target. Does not touch the database."""
