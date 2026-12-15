@@ -1,0 +1,3 @@
+domain_name = "example.com"
+# alb_dns_name = ""   # filled in during Stage C
+# alert_email  = ""   # filled in during Stage E
