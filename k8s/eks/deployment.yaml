@@ -26,7 +26,7 @@ spec:
             - containerPort: 8000
           env:
             # Secrets: only their names are here; the app reads the values with its own role
-            - name: AWS_REGION
+            - name: AWS_DEFAULT_REGION # boto3 reads this one (not AWS_REGION)
               value: us-east-1
             - name: DATABASE_URL_SECRET_ID
               value: journal/database-url
