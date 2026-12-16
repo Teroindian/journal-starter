@@ -1,0 +1,13 @@
+# Stable in-cluster address for the API pods; the Gateway sends traffic here
+apiVersion: v1
+kind: Service
+metadata:
+  name: journal-api
+  namespace: journal
+spec:
+  selector:
+    app: journal-api
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000

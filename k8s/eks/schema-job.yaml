@@ -1,0 +1,31 @@
+# One-off job: creates the entries table in RDS from database_setup.sql (ConfigMap journal-db-init)
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: journal-db-schema
+  namespace: journal
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: psql
+          image: postgres:17
+          command:
+            [
+              "sh",
+              "-c",
+              'psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f /sql/database_setup.sql',
+            ]
+          envFrom:
+            - secretRef:
+                name: journal-secrets
+          volumeMounts:
+            - name: sql
+              mountPath: /sql
+      volumes:
+        - name: sql
+          configMap:
+            name: journal-db-init
