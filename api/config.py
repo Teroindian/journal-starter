@@ -1,3 +1,4 @@
+import os
 from functools import lru_cache
 
 from pydantic import Field
@@ -42,10 +43,44 @@ class Settings(BaseSettings):
     )
 
 
+# Settings that may come from AWS Secrets Manager instead of plain env vars.
+SECRET_FIELDS = ("database_url", "openai_api_key")
+
+
+def load_secret_overrides() -> dict[str, str]:
+    """Read secrets named by ``<FIELD>_SECRET_ID`` env vars from AWS Secrets Manager.
+
+    Example: ``DATABASE_URL_SECRET_ID=journal/database-url``. In EKS the Pod's own
+    IAM role (Pod Identity) authorizes the read, so no credential sits in the image,
+    the manifest or an env var. Locally and in CI the ``*_SECRET_ID`` variables are
+    unset, and plain env vars or ``.env`` are used as before.
+    """
+    secret_ids = {
+        field: secret_id
+        for field in SECRET_FIELDS
+        if (secret_id := os.environ.get(f"{field.upper()}_SECRET_ID"))
+    }
+    if not secret_ids:
+        return {}
+
+    import boto3  # only needed when secrets come from AWS
+
+    client = boto3.client("secretsmanager")
+    values: dict[str, str] = {}
+    for field, secret_id in secret_ids.items():
+        value = client.get_secret_value(SecretId=secret_id)["SecretString"].strip()
+        if not value:
+            # Name the secret, never print its value
+            raise RuntimeError(f"Secret {secret_id} for {field} is empty")
+        values[field] = value
+    return values
+
+
 @lru_cache
 def get_settings() -> Settings:
     """FastAPI dependency that returns a cached ``Settings`` instance.
 
+    Secrets from AWS Secrets Manager (if configured) override env vars.
     Tests can override this with::
 
         app.dependency_overrides[get_settings] = lambda: Settings(
@@ -53,4 +88,4 @@ def get_settings() -> Settings:
             openai_api_key="...",
         )
     """
-    return Settings()  # type: ignore[call-arg]
+    return Settings(**load_secret_overrides())  # type: ignore[call-arg]

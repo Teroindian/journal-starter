@@ -6,6 +6,10 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 6.60" # EKS module 21.x needs >= 6.59
     }
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.7"
+    }
   }
 
   # Remote state: S3 bucket created once in B1. Versioned, encrypted, locked.

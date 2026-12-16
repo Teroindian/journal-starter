@@ -1,4 +1,6 @@
 # Journal API on EKS. The deploy job replaces the image with the commit-SHA tag on every release.
+# Phase 6: runs as its own identity (journal-api) and reads its secrets from AWS Secrets Manager
+# at startup. No password or API key appears in this file or in a Kubernetes Secret.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -16,18 +18,26 @@ spec:
       labels:
         app: journal-api
     spec:
+      serviceAccountName: journal-api # Pod Identity: IAM role journal-api
       containers:
         - name: journal-api
           image: 061051233558.dkr.ecr.us-east-1.amazonaws.com/journal-api:latest
           ports:
             - containerPort: 8000
           env:
+            # Secrets: only their names are here; the app reads the values with its own role
+            - name: AWS_REGION
+              value: us-east-1
+            - name: DATABASE_URL_SECRET_ID
+              value: journal/database-url
+            - name: OPENAI_API_KEY_SECRET_ID
+              value: journal/openai-api-key
+            # Plain settings
             - name: OPENAI_BASE_URL
               value: https://api.openai.com/v1
             - name: OPENAI_MODEL
-              value:
-                gpt-4o-mini
-                # Telemetry to the in-cluster collector (Stage E)
+              value: gpt-4o-mini
+            # Telemetry to the in-cluster collector (Stage E)
             - name: OTEL_TRACES_EXPORTER
               value: otlp
             - name: OTEL_METRICS_EXPORTER
@@ -42,9 +52,6 @@ spec:
               value: "15000"
             - name: OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION
               value: base2_exponential_bucket_histogram
-          envFrom:
-            - secretRef:
-                name: journal-secrets # DATABASE_URL, OPENAI_API_KEY
           readinessProbe:
             httpGet:
               path: /health
