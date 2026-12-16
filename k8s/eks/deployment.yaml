@@ -25,14 +25,23 @@ spec:
             - name: OPENAI_BASE_URL
               value: https://api.openai.com/v1
             - name: OPENAI_MODEL
-              value: gpt-4o-mini
-            # Telemetry stays off until Stage E deploys the collector
+              value:
+                gpt-4o-mini
+                # Telemetry to the in-cluster collector (Stage E)
             - name: OTEL_TRACES_EXPORTER
-              value: none
+              value: otlp
             - name: OTEL_METRICS_EXPORTER
-              value: none
+              value: otlp
             - name: OTEL_LOGS_EXPORTER
-              value: none
+              value: otlp
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://otel-collector:4317
+            - name: OTEL_EXPORTER_OTLP_PROTOCOL
+              value: grpc
+            - name: OTEL_METRIC_EXPORT_INTERVAL
+              value: "15000"
+            - name: OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION
+              value: base2_exponential_bucket_histogram
           envFrom:
             - secretRef:
                 name: journal-secrets # DATABASE_URL, OPENAI_API_KEY

@@ -1,0 +1,115 @@
+# OpenTelemetry collector: receives traces/metrics/logs from the API (OTLP gRPC :4317)
+# and sends them to X-Ray (traces) and CloudWatch (metrics as EMF, logs). AWS access via Pod Identity.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: otel-collector
+  namespace: journal
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-collector-config
+  namespace: journal
+data:
+  collector.yaml: |
+    receivers:
+      otlp:
+        protocols:
+          grpc:
+            endpoint: 0.0.0.0:4317
+    processors:
+      batch: {}
+    exporters:
+      awsxray:
+        region: us-east-1
+      awsemf:
+        region: us-east-1
+        namespace: JournalAPI
+        log_group_name: /journal/metrics
+        resource_to_telemetry_conversion:
+          enabled: true
+        dimension_rollup_option: NoDimensionRollup
+        metric_declarations:
+          - dimensions:
+              - [service.name, http.target, http.status_code]
+              - [service.name, http.status_code]
+            metric_name_selectors:
+              - "^http\\.server\\.duration$"
+          - dimensions:
+              - [service.name]
+            metric_name_selectors:
+              - "^journal\\.entries\\.created$"
+      awscloudwatchlogs:
+        region: us-east-1
+        log_group_name: /journal/app
+        log_stream_name: journal-api
+    service:
+      pipelines:
+        traces:
+          receivers: [otlp]
+          processors: [batch]
+          exporters: [awsxray]
+        metrics:
+          receivers: [otlp]
+          processors: [batch]
+          exporters: [awsemf]
+        logs:
+          receivers: [otlp]
+          processors: [batch]
+          exporters: [awscloudwatchlogs]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: otel-collector
+  namespace: journal
+  labels:
+    app: otel-collector
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: otel-collector
+  template:
+    metadata:
+      labels:
+        app: otel-collector
+    spec:
+      serviceAccountName: otel-collector
+      containers:
+        - name: collector
+          image: public.ecr.aws/aws-observability/aws-otel-collector:v0.51.0
+          args: ["--config=/conf/collector.yaml"]
+          env:
+            - name: AWS_REGION
+              value: us-east-1
+          ports:
+            - containerPort: 4317
+          volumeMounts:
+            - name: config
+              mountPath: /conf
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      volumes:
+        - name: config
+          configMap:
+            name: otel-collector-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: otel-collector
+  namespace: journal
+spec:
+  selector:
+    app: otel-collector
+  ports:
+    - name: otlp-grpc
+      port: 4317
+      targetPort: 4317
