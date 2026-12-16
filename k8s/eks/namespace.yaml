@@ -1,0 +1,5 @@
+# Everything for the Journal API on EKS lives here; the deploy role may only edit this namespace
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: journal

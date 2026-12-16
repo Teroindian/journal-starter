@@ -1,0 +1,71 @@
+# Public HTTPS entry point: an AWS ALB with your ACM certificate. Only GET /version is routed.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: aws-alb
+spec:
+  controllerName: gateway.k8s.aws/alb
+---
+apiVersion: gateway.k8s.aws/v1
+kind: LoadBalancerConfiguration
+metadata:
+  name: journal-alb
+  namespace: journal
+spec:
+  scheme: internet-facing
+  listenerConfigurations:
+    - protocolPort: HTTPS:443
+      defaultCertificate: CERTIFICATE_ARN # replaced at apply time from terraform output
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: journal-gw
+  namespace: journal
+spec:
+  gatewayClassName: aws-alb
+  infrastructure:
+    parametersRef:
+      group: gateway.k8s.aws
+      kind: LoadBalancerConfiguration
+      name: journal-alb
+  listeners:
+    - name: https
+      protocol: HTTPS
+      port: 443
+      hostname: api.teroindian.click
+---
+apiVersion: gateway.k8s.aws/v1
+kind: TargetGroupConfiguration
+metadata:
+  name: journal-api
+  namespace: journal
+spec:
+  targetReference:
+    name: journal-api
+  defaultConfiguration:
+    targetType: ip # ALB sends traffic straight to pod IPs
+    healthCheckConfig:
+      healthCheckPath: /health
+      healthCheckProtocol: HTTP
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: journal-public
+  namespace: journal
+spec:
+  parentRefs:
+    - name: journal-gw
+      sectionName: https
+  hostnames:
+    - api.teroindian.click
+  rules:
+    # Only /version is public (verification needs it). Journal and AI routes stay private.
+    - matches:
+        - path:
+            type: Exact
+            value: /version
+      backendRefs:
+        - name: journal-api
+          port: 8000
