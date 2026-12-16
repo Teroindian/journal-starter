@@ -1,0 +1,32 @@
+# Temporary pods (Phase 6) to prove least privilege. Delete them after the check.
+# identity-check runs as journal-api (the API's identity); identity-check-default has no role.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: identity-check
+  namespace: journal
+spec:
+  serviceAccountName: journal-api
+  restartPolicy: Never
+  containers:
+    - name: aws
+      image: amazon/aws-cli:latest
+      command: ["sleep", "900"]
+      env:
+        - name: AWS_REGION
+          value: us-east-1
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: identity-check-default
+  namespace: journal
+spec:
+  restartPolicy: Never
+  containers:
+    - name: aws
+      image: amazon/aws-cli:latest
+      command: ["sleep", "900"]
+      env:
+        - name: AWS_REGION
+          value: us-east-1
