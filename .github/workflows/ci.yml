@@ -118,3 +118,53 @@ jobs:
           docker push ${{ steps.meta.outputs.image }}
           docker push ${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}:latest
           echo "Pushed ${{ steps.meta.outputs.image }}" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: deploy
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # GitHub records a deployment to this environment, linked to this commit
+    environment:
+      name: production
+      url: ${{ vars.PRODUCTION_URL }}
+    permissions:
+      contents: read
+      id-token: write # OIDC token; AWS trusts it only for environment:production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC, deploy role)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Connect kubectl to EKS
+        run: aws eks update-kubeconfig --name "${{ vars.EKS_CLUSTER }}" --region "${{ vars.AWS_REGION }}"
+
+      - name: Apply manifests (settings, probes, Service)
+        run: kubectl apply -f k8s/eks/deployment.yaml -f k8s/eks/service.yaml
+
+      - name: Release the image built from this commit
+        run: kubectl -n journal set image deployment/journal-api journal-api="${{ needs.build.outputs.image }}"
+
+      - name: Wait for the rollout (a failed rollout fails the job)
+        run: kubectl -n journal rollout status deployment/journal-api --timeout=300s
+
+      - name: Smoke test GET /version
+        run: |
+          for i in $(seq 1 24); do
+            commit=$(curl -fsS "${{ vars.PRODUCTION_URL }}/version" | jq -r .commit || true)
+            if [ "$commit" = "$GITHUB_SHA" ]; then
+              echo "Live: $commit" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Waiting for /version to report $GITHUB_SHA (got: $commit)"
+            sleep 5
+          done
+          exit 1
+
+      - name: Roll back if the release failed
+        if: failure()
+        run: kubectl -n journal rollout undo deployment/journal-api
