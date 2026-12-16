@@ -1,0 +1,51 @@
+# One-off job (Phase 6): creates the least-privilege database role journal_app,
+# then proves it can read the entries table but cannot create tables.
+# Runs once with the admin URL (Secret journal-secrets); the admin URL is deleted afterwards.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-app-user
+  namespace: journal
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: psql
+          image: postgres:17
+          env:
+            - name: ADMIN_URL
+              valueFrom:
+                secretKeyRef:
+                  name: journal-secrets
+                  key: DATABASE_URL
+            - name: APP_URL
+              valueFrom:
+                secretKeyRef:
+                  name: db-app-user
+                  key: APP_DATABASE_URL
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              APP_PW=$(printf '%s' "$APP_URL" | sed -E 's#^postgresql://[^:]+:([^@]+)@.*$#\1#')
+              psql "$ADMIN_URL" -v ON_ERROR_STOP=1 -v app_pw="$APP_PW" <<'SQL'
+              SELECT 'CREATE ROLE journal_app LOGIN'
+              WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'journal_app')\gexec
+              ALTER ROLE journal_app WITH LOGIN PASSWORD :'app_pw';
+              GRANT CONNECT ON DATABASE career_journal TO journal_app;
+              GRANT USAGE ON SCHEMA public TO journal_app;
+              GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO journal_app;
+              ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO journal_app;
+              SQL
+              echo "--- check 1: journal_app can read entries (TLS required)"
+              psql "$APP_URL" -v ON_ERROR_STOP=1 -c "SELECT current_user, count(*) AS entries FROM entries;"
+              psql "$APP_URL" -v ON_ERROR_STOP=1 -c "SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid();"
+              echo "--- check 2: journal_app must NOT be able to create tables"
+              if psql "$APP_URL" -v ON_ERROR_STOP=1 -c "CREATE TABLE privilege_check (id int);" 2>/dev/null; then
+                echo "FAIL: journal_app can create tables"
+                exit 1
+              fi
+              echo "OK: permission denied, as expected"

@@ -143,8 +143,8 @@ jobs:
       - name: Connect kubectl to EKS
         run: aws eks update-kubeconfig --name "${{ vars.EKS_CLUSTER }}" --region "${{ vars.AWS_REGION }}"
 
-      - name: Apply manifests (settings, probes, Service)
-        run: kubectl apply -f k8s/eks/deployment.yaml -f k8s/eks/service.yaml
+      - name: Apply manifests (identity, settings, probes, Service)
+        run: kubectl apply -f k8s/eks/serviceaccount.yaml -f k8s/eks/deployment.yaml -f k8s/eks/service.yaml
 
       - name: Release the image built from this commit
         run: kubectl -n journal set image deployment/journal-api journal-api="${{ needs.build.outputs.image }}"

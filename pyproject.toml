@@ -18,6 +18,7 @@ dependencies = [
     "opentelemetry-instrumentation-fastapi>=0.67b1",
     "opentelemetry-instrumentation-logging>=0.67b1",
     "opentelemetry-instrumentation-asyncpg>=0.67b1",
+    "boto3>=1.45.1",
 ]
 
 [project.optional-dependencies]
